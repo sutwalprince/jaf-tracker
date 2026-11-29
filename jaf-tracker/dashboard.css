@@ -228,9 +228,11 @@ body[data-view="jafs"] #feedSection, body[data-view="jafs"] #upcoming, body[data
 body[data-view="jafs"] #unreadOnly, body[data-view="updates"] #jobsSection,
 body:not([data-view="open"]) #openBar, body:not([data-view="open"]) #openList,
 body[data-view="open"] .grid, body[data-view="open"] #upcoming, body[data-view="open"] #chips,
-body[data-view="open"] #unreadOnly { display: none !important; }
+body[data-view="open"] #unreadOnly,
+body[data-view="all"] #jobsSection, body[data-view="all"] #upcoming, body[data-view="all"] #chips { display: none !important; }
 body[data-view="jafs"] .jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 12px; }
-body[data-view="updates"] .feed, body[data-view="updates"] .sechead { max-width: 860px; }
+body[data-view="updates"] .feed, body[data-view="updates"] .sechead,
+body[data-view="all"] .feed, body[data-view="all"] .sechead { max-width: 860px; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }

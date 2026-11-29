@@ -1,12 +1,12 @@
 # JAF Tracker: server
 
-Runs the tracker 24/7 without a browser: a Python sync every 15–30 minutes, an always-on WhatsApp
+Runs the tracker 24/7 without a browser: a Python sync every 2–3 minutes, an always-on WhatsApp
 service, and a private website. A free Oracle Cloud VM (1 GB RAM is enough) works well; any Ubuntu
 24.04 machine will do. See the [main README](../README.md) for what it does.
 
 | Piece | Runs as | What it does |
 |---|---|---|
-| `jaf_sync.py` | `jaf-sync.timer` (every 15–30 min, random) | Portal API, blog via IITB SSO, events, reminders, 8 am / 8 pm messages, Telegram, queues WhatsApp, website data |
+| `jaf_sync.py` | `jaf-sync.timer` (every 2–3 min, random) | Portal API, blog via IITB SSO, events, reminders, 8 am / 8 pm messages, Telegram, queues WhatsApp, website data |
 | `jaf_whatsapp.py serve` | `jaf-whatsapp.service` (always on) | Sends queued WhatsApp messages (typing indicator; batches paced 2–5 s apart, replies to you quick), answers your commands, and passes other questions (text or voice) to the AI |
 | `jaf_ai.py` | used by the two above | Gemini (default, free tier) or Claude: summaries of new JAFs you can sign, answers to your questions; hard monthly ₹ cap |
 | `jaf_transcribe.py` | short-lived, per voice note | Transcribes voice notes on the server (faster-whisper `base`), then the audio is deleted |

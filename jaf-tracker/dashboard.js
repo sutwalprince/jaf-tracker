@@ -8,11 +8,12 @@ let filterJob = null;
 let showHidden = false;
 let unreadOnly = false;
 let snapshotting = false; // true while drawing a neighbouring tab for the swipe preview
-// Three views on this page: "updates" (the blog feed, default), "jafs" (your signed JAFs), "open" (open JAFs).
-const currentView = () => ({ '#jafs': 'jafs', '#open': 'open' })[location.hash] || 'updates';
+// Four views on this page: "updates" (the blog feed, default), "jafs" (your signed JAFs), "open" (open JAFs),
+// "all" (every blog post, yours or not).
+const currentView = () => ({ '#jafs': 'jafs', '#open': 'open', '#all': 'all' })[location.hash] || 'updates';
 let view = currentView();
 // Tabs in bottom-bar order, for swiping and for which side a new tab slides in from.
-const ORDER = ['jafs', 'updates', 'open'];
+const ORDER = ['jafs', 'updates', 'open', 'all'];
 window.addEventListener('hashchange', () => {
   const prev = view;
   view = currentView();
@@ -85,12 +86,16 @@ function render() {
   // Your companies' posts, plus every company's PPTs (they come before the JAF opens).
   const posts = postsWithPpts(state.posts || [], jobs, all, hiddenShort);
   const q = $('q').value.trim().toLowerCase();
+  // The All posts tab: every post on the blog; yours keep their company label.
+  const mineById = new Map(posts.map(p => [p.id, p]));
+  const feedPosts = view === 'all' ? (state.posts || []).map(p => mineById.get(p.id) || { ...p, jobIds: [] }) : posts;
 
   // View
   document.body.dataset.view = view;
   document.querySelectorAll('.tabs [data-view]').forEach(a => a.classList.toggle('on', a.dataset.view === view));
-  $('pageTitle').textContent = { jafs: 'My JAFs', open: 'Open JAFs' }[view] || 'Updates';
-  $('q').placeholder = view !== 'updates' ? 'Search company, role or location…' : 'Search companies or updates…';
+  $('pageTitle').textContent = { jafs: 'My JAFs', open: 'Open JAFs', all: 'All posts' }[view] || 'Updates';
+  $('feedTitle').textContent = view === 'all' ? 'All blog posts' : 'Updates';
+  $('q').placeholder = !['updates', 'all'].includes(view) ? 'Search company, role or location…' : 'Search companies or updates…';
 
   // Header
   const loggedOut = state.auth && !state.auth.ok;
@@ -148,22 +153,24 @@ function render() {
   // Feed
   const selected = filterJob && typeof filterJob === 'number' ? jobs.filter(j => j.company === byId[filterJob]?.company).map(j => j.id) : null;
   // Unread-only keeps a post you've just opened on screen until you close it.
-  const shown = posts.filter(p =>
+  const shown = feedPosts.filter(p =>
     (!unreadOnly || !read.has(p.id) || expanded.has(p.id)) &&
-    (!selected || p.jobIds.some(id => selected.includes(id))) &&
-    (filterJob !== 'ppt' || PPT_TITLE.test(p.title)) &&
-    (filterJob !== 'mentions' || p.mentionsMe) &&
+    (view === 'all' || ( // the company / PPT / mentions chips filter Updates only
+      (!selected || p.jobIds.some(id => selected.includes(id))) &&
+      (filterJob !== 'ppt' || PPT_TITLE.test(p.title)) &&
+      (filterJob !== 'mentions' || p.mentionsMe))) &&
     (!q || `${p.title} ${p.text}`.toLowerCase().includes(q)));
   $('feedCount').textContent = `(${shown.length})`;
   let lastDay = null; // a heading before each day's posts
-  if (view === 'updates') $('feed').innerHTML = shown.length ? shown.map(p => {
+  if (view === 'updates' || view === 'all') $('feed').innerHTML = shown.length ? shown.map(p => {
     const day = dayLabel(p.date);
     const head = day !== lastDay ? `<h3 class="dayhead">${esc(day)}</h3>` : '';
     lastDay = day;
     return head + postHtml(p, byId, read);
   }).join('')
     : `<div class="empty">${!state.lastSync ? 'Waiting for the first sync…' : unreadOnly ? 'No unread updates.' : 'No updates match.'}</div>`;
-  $('unreadOnly').textContent = unreadOnly ? 'Show all updates' : `Show unread updates (${unread})`;
+  const feedUnread = view === 'all' ? feedPosts.filter(p => !read.has(p.id)).length : unread;
+  $('unreadOnly').textContent = unreadOnly ? 'Show all updates' : `Show unread updates (${feedUnread})`;
   $('tabUnread').hidden = !unread;
   $('tabUnread').textContent = unread;
   // Open JAFs you can still sign (eligible or bonus allowed), shown on the Open JAFs tab.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """IITB JAF Tracker, server edition: does what the Chrome extension did, without a browser.
 
-Every run (systemd timer, every 15 minutes) it:
+Every run (systemd timer, every 2–3 minutes) it:
   - reads your signed JAFs and the open JAFs from the placement portal API (GET only, read-only),
   - reads new placement-blog posts, renewing the blog session through IITB SSO when needed,
   - works out tests / PPTs / deadlines and sends reminders 24 h, 12 h and 4 h before,
@@ -334,11 +334,17 @@ def for_other_programme(text, me):
     return False
 
 
+def articles(page):
+    """Each post's HTML. Split at the theme's end-of-post marker: a post can have a whole <article> pasted inside it."""
+    if "<!-- #post-## -->" in page:
+        return [c[c.index("<article"):] for c in page.split("<!-- #post-## -->") if "<article" in c]
+    return [part.split("</article>")[0] for part in page.split("<article")[1:]]
+
+
 def parse_blog(page, me):
     mentions = mention_test(me)
     posts = []
-    for part in page.split("<article")[1:]:
-        chunk = part.split("</article>")[0]
+    for chunk in articles(page):
         pid = re.search(r'id="post-(\d+)"', chunk)
         if not pid:
             continue

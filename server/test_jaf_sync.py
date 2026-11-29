@@ -255,11 +255,43 @@ def test_ai_finds_posts_of_any_date_or_company():
     assert jaf_ai.search_posts("what is up", posts) == []
 
 
+def test_ai_answer_gets_every_post_about_your_companies():
+    import jaf_ai
+    calls = []
+    jaf_ai.ask, ask = (lambda *a, **k: calls.append(k) or "ok"), jaf_ai.ask
+    try:
+        posts = [post(1, "Acme Corp | Shortlist", "Shortlist: 99X0001, 99X9999", date="2026-09-01T10:00:00+05:30"),
+                 post(2, "Zeta Labs | Test", "Venue: LA 202")]
+        jaf_ai.answer("am I on the acme shortlist?", {"jobs": JOBS, "posts": posts, "me": ME})
+    finally:
+        jaf_ai.ask = ask
+    k = calls[0]
+    assert "model" not in k, "answers use the usual (cheap) model"
+    assert "Acme Corp | Shortlist" in k["cached"], "old posts about your companies are sent"
+    assert "99X" not in k["cached"], "roll numbers never go to the AI"
+    assert "Zeta Labs" not in k["cached"]
+
+
 def test_why_a_post_names_you():
     m = J.mention_test(ME)
     assert m("Shortlist: 99X0001, 99x9999") == "your roll number is in the post"
     assert m("Selected: TEST  student") == "your full name is in the post"
     assert m("Selected: Test Studentson, 99X99990") is None
+
+
+def test_post_with_a_pasted_article_inside():
+    # Media.net's test post had a whole <article> copied into its body: its text came out empty.
+    page = ('<article id="post-1975" class="post"><header class="entry-header"><time datetime="2026-11-25T23:42:08+05:30">x</time>'
+            '<h3 class="entry-title"><a href="https://blog/?p=1975">Media.Net | Test Announcement</a></h3></header>'
+            '<div class="entry-content"> <article id="post-14882" class="post"><header class="entry-header">'
+            '<p>Date: 26th November 2026<br/>Time: 4:00 PM - 6:30 PM</p><h2 class="entry-title"></h2></header></article>'
+            '</div></article><!-- #post-## -->'
+            '<article id="post-1970" class="post"><header class="entry-header"><time datetime="2026-11-25T23:27:55+05:30">x</time>'
+            '<h3 class="entry-title"><a href="https://blog/?p=1970">Futures First | GD</a></h3></header>'
+            '<div class="entry-content"><p>Time: 8 PM</p></div></article><!-- #post-## -->')
+    posts = J.parse_blog(page, ME)
+    assert [p["id"] for p in posts] == ["1975", "1970"], [p["id"] for p in posts]
+    assert "4:00 PM" in posts[0]["text"] and posts[0]["title"] == "Media.Net | Test Announcement", posts[0]
 
 
 def test_taken_down_posts_but_never_old_ones():

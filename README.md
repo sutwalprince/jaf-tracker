@@ -13,7 +13,7 @@ applies, uploads or changes anything.
 ```
  Your laptop (Chrome)                         Your server (e.g. Oracle Cloud free VM, Ubuntu)
  ┌──────────────────────────┐                 ┌──────────────────────────────────────────────┐
- │ JAF Tracker extension    │  your login     │ jaf_sync.py  (every 15–30 min, no browser)   │
+ │ JAF Tracker extension    │  your login     │ jaf_sync.py  (every 2–3 min, no browser)     │
  │ · dashboard, Open JAFs   │ ──────────────▶ │  · portal API: your JAFs, open JAFs, CTC     │
  │ · sends your portal      │  (Tailscale,    │  · blog via IITB SSO: new posts, events      │
  │   login + IITB SSO       │   secret key)   │  · reminders, 8 am plan, 8 pm deadlines      │

@@ -74,8 +74,11 @@ function htmlToText(html, links = false) {
 
 function parseBlog(html, me) {
   const mention = me ? mentionTest(me) : () => false;
-  return html.split(/<article\b/).slice(1).map(part => {
-    const chunk = part.split(/<\/article>/)[0];
+  // Split at the theme's end-of-post marker: a post can have a whole <article> pasted inside it (same as the server).
+  const chunks = html.includes('<!-- #post-## -->')
+    ? html.split('<!-- #post-## -->').filter(c => c.includes('<article')).map(c => c.slice(c.indexOf('<article')))
+    : html.split(/<article\b/).slice(1).map(part => part.split(/<\/article>/)[0]);
+  return chunks.map(chunk => {
     const id = (chunk.match(/id="post-(\d+)"/) || [])[1];
     const date = (chunk.match(/<time[^>]*datetime="([^"]+)"/) || [])[1] || null;
     const t = chunk.match(/class="[^"]*entry-title[^"]*"[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);

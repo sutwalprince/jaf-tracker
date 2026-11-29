@@ -55,13 +55,13 @@ EOF
 
 cat > "$UNITS/jaf-sync.timer" <<'EOF'
 [Unit]
-Description=Run the JAF Tracker sync every 15–30 minutes (random)
+Description=Run the JAF Tracker sync every 2–3 minutes (random)
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=15min
-RandomizedDelaySec=15min
-AccuracySec=1min
+OnUnitActiveSec=2min
+RandomizedDelaySec=1min
+AccuracySec=10s
 Persistent=true
 
 [Install]
