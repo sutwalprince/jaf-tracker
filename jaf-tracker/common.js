@@ -1,5 +1,7 @@
 export const ORIGIN = 'https://campus.placements.iitb.ac.in';
 export const BLOG_URL = `${ORIGIN}/blog/placement/`;
+// The job's own page on the portal (its JD); the title of a job tile links here.
+export const jobTitleLink = j => `<a class="jdlink" href="${ORIGIN}/applicant/job/${encodeURIComponent(j.id)}" target="_blank" rel="noopener" title="Open the job description on the portal">${esc(j.title)}</a>`;
 
 // Legal suffixes dropped from the end of a company name before matching.
 const LEGAL = new Set(['pvt', 'private', 'ltd', 'limited', 'llp', 'inc', 'india', 'co', 'corp', 'corporation', 'company']);
@@ -50,7 +52,15 @@ const PRODUCT_NAMES = /https?:\/\/\S+|\b(?:google|microsoft|ms)\s+(?:forms?|shee
 
 export function matchJobs(post, jobs) {
   const head = `${post.title} ${withoutLinks(post.text).slice(0, 300)}`.replace(PRODUCT_NAMES, ' ');
-  return jobs.filter(j => companyPatterns(j.company).some(re => re.test(head))).map(j => j.id);
+  let found = jobs.filter(j => companyPatterns(j.company).some(re => re.test(head)));
+  // "Accenture India | …" is Accenture India's, not also Accenture's; "Accenture Solutions (GN) | …" is neither's.
+  const tc = titleCompany(post.title);
+  const exact = found.filter(j => shortName(j.company).toLowerCase() === tc.toLowerCase());
+  const codes = [...tc.matchAll(/\((.*?)\)/g)].map(m => m[1]).join(' ').match(/\b[A-Z][A-Z&]{1,4}\b/g) || [];
+  const initials = name => name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase();
+  found = exact.length ? exact
+    : found.filter(j => !codes.length || codes.some(c => j.company.includes(c) || c === initials(j.company)));
+  return found.map(j => j.id);
 }
 
 // Posts worth showing: about a company you applied to, or naming you (e.g. a shortlist).

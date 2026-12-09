@@ -1,4 +1,4 @@
-import { postsWithPpts, PPT_TITLE, money, fmtDate, ago, esc, shortName, when, until, roundsHtml, roundsDone, postKind, cleanTitle, dayLabel, timeOf, linkify, stat } from './common.js';
+import { postsWithPpts, PPT_TITLE, money, fmtDate, ago, esc, shortName, when, until, roundsHtml, roundsDone, postKind, cleanTitle, dayLabel, timeOf, linkify, stat, jobTitleLink } from './common.js';
 import { renderOpen, onOpenClick } from './jafs.js';
 
 const $ = id => document.getElementById(id);
@@ -7,6 +7,8 @@ let state = {};
 let filterJob = null;
 let showHidden = false;
 let unreadOnly = false;
+const PAGE = 100; // posts drawn at once: All posts has ~1500, drawing them all made the tab and the swipe slow
+let feedLimit = PAGE;
 let snapshotting = false; // true while drawing a neighbouring tab for the swipe preview
 // Four views on this page: "updates" (the blog feed, default), "jafs" (your signed JAFs), "open" (open JAFs),
 // "all" (every blog post, yours or not).
@@ -17,6 +19,7 @@ const ORDER = ['jafs', 'updates', 'open', 'all'];
 window.addEventListener('hashchange', () => {
   const prev = view;
   view = currentView();
+  if (prev !== view) feedLimit = PAGE;
   render();
   window.scrollTo({ top: 0 });
   const pane = document.getElementById('views');
@@ -162,12 +165,13 @@ function render() {
     (!q || `${p.title} ${p.text}`.toLowerCase().includes(q)));
   $('feedCount').textContent = `(${shown.length})`;
   let lastDay = null; // a heading before each day's posts
-  if (view === 'updates' || view === 'all') $('feed').innerHTML = shown.length ? shown.map(p => {
+  const left = shown.length - feedLimit;
+  if (view === 'updates' || view === 'all') $('feed').innerHTML = shown.length ? shown.slice(0, feedLimit).map(p => {
     const day = dayLabel(p.date);
     const head = day !== lastDay ? `<h3 class="dayhead">${esc(day)}</h3>` : '';
     lastDay = day;
     return head + postHtml(p, byId, read);
-  }).join('')
+  }).join('') + (left > 0 ? `<button class="feedmore" data-feedmore>Show ${Math.min(PAGE, left)} more · ${left} older</button>` : '')
     : `<div class="empty">${!state.lastSync ? 'Waiting for the first sync…' : unreadOnly ? 'No unread updates.' : 'No updates match.'}</div>`;
   const feedUnread = view === 'all' ? feedPosts.filter(p => !read.has(p.id)).length : unread;
   $('unreadOnly').textContent = unreadOnly ? 'Show all updates' : `Show unread updates (${feedUnread})`;
@@ -246,7 +250,7 @@ function jobHtml(j, ups, selected, isHidden, next) {
     <div class="cardtools"><button class="hidebtn" data-hide="${esc(j.company)}" title="${isHidden
       ? 'Show this company again' : 'Stop showing updates and reminders for this company'}">${isHidden ? 'Unhide' : 'Hide'}</button></div>
     <div class="row">
-      <div><div class="company">${esc(shortName(j.company))}</div><div class="role">${esc(j.title)} · Job code ${esc(j.code)}</div></div>
+      <div><div class="company">${esc(shortName(j.company))}</div><div class="role">${jobTitleLink(j)} · Job code ${esc(j.code)}</div></div>
       <div class="ctc">${esc(money(j.ctc, j.currency))}<small>CTC${j.gross != null && j.gross !== j.ctc ? ` · ${esc(money(j.gross, j.currency))} gross` : ''}</small></div>
     </div>
     ${next ? `<a class="nextup" href="${esc(next.link)}" target="_blank" rel="noopener"><span>${next.icon}</span><span><b>${esc(next.kind)}</b> ${esc(when(next.at))}${next.seat ? ` · 💺 <b>${esc(next.seat)}</b>` : ''}</span><span class="upleft">${new Date(next.at) > Date.now() ? esc(until(next.at)) : 'now'}</span></a>` : ''}
@@ -281,6 +285,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.tabs')) invalidateSnaps(); // a filter, chip, post or button may change what a tab shows
   const tab = e.target.closest('.tabs [data-view]');
   if (tab && tab.dataset.view === view) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (tab) { e.preventDefault(); location.replace(`#${tab.dataset.view}`); return; } // no history entry per tab: Back leaves the app
   if (view === 'open' && onOpenClick(e)) { render(); return; }
   const hide = e.target.closest('[data-hide]');
   if (hide) {
@@ -289,6 +294,11 @@ document.addEventListener('click', e => {
   }
   if (e.target.closest('#toggleHidden')) {
     showHidden = !showHidden;
+    render();
+    return;
+  }
+  if (e.target.closest('[data-feedmore]')) {
+    feedLimit += PAGE;
     render();
     return;
   }
@@ -303,14 +313,14 @@ document.addEventListener('click', e => {
   const f = e.target.closest('[data-filter]');
   if (f) {
     const id = ['ppt', 'mentions'].includes(f.dataset.filter) ? f.dataset.filter : f.dataset.filter ? Number(f.dataset.filter) : null;
-    if (view === 'jafs') { filterJob = id; location.hash = 'updates'; return; } // jump to that company's updates
+    if (view === 'jafs') { filterJob = id; location.replace('#updates'); return; } // jump to that company's updates
     filterJob = filterJob === id ? null : id;
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 });
 
-$('q').addEventListener('input', () => { invalidateSnaps(); render(); });
+$('q').addEventListener('input', () => { invalidateSnaps(); feedLimit = PAGE; render(); });
 $('openSort').addEventListener('change', () => { invalidateSnaps(); render(); });
 $('sync').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'sync' }));
 $('loginBtn').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'login' }));
@@ -328,7 +338,7 @@ pullRead();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pullRead(); });
 
 // ---------- Swipe between tabs, like swiping photos ----------
-// Finger right = the tab on the left (My JAFs ‹ Updates › Open JAFs). While you drag, the neighbouring tab is
+// Finger right = the tab on the left (My JAFs ‹ Updates ‹ Open JAFs ‹ All posts). While you drag, the neighbouring tab is
 // visible beside the current one (a snapshot drawn when the page is idle); let go past a quarter of the screen,
 // or flick, and both slide together; then the real tab replaces the identical snapshot. Vertical scrolls, the
 // sideways-scrolling chips, form fields and the screen edges (Android's back gesture) are left alone.
@@ -338,14 +348,17 @@ const HIDDEN_IN = {
   jafs: ['feedSection', 'upcoming', 'chips', 'unreadOnly', 'openBar', 'openList'],
   updates: ['jobsSection', 'openBar', 'openList'],
   open: ['upcoming', 'chips', 'unreadOnly'],
+  all: ['jobsSection', 'upcoming', 'chips', 'openBar', 'openList'],
 };
 const snaps = {};
-let snapTimer = 0, swipeBusy = false;
+let snapTimer = 0, swipeBusy = false, touching = false;
 function invalidateSnaps() { for (const k of Object.keys(snaps)) delete snaps[k]; }
 
 // A copy of #views as tab `v` looks: what that tab hides is dropped, ids removed (they must stay unique).
 function prepare(copy, v) {
   HIDDEN_IN[v].forEach(id => copy.querySelector(`#${id}`)?.remove());
+  // Only a screenful shows while you drag: copying all ~1500 posts of All posts froze the swipe on phones.
+  [...(copy.querySelector('#feed')?.children || [])].slice(30).forEach(n => n.remove());
   if (v === 'open') copy.querySelector('main.grid')?.remove();
   copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
   copy.removeAttribute('id');
@@ -384,7 +397,7 @@ function scheduleSnapshots() {
     if (!v) return;
     const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
     idle(() => {
-      if (swipeBusy || document.hidden) { snapTimer = setTimeout(build, 500); return; }
+      if (swipeBusy || touching || document.hidden) { snapTimer = setTimeout(build, 500); return; }
       if (!snaps[v]) snaps[v] = snapshot(v);
       snapTimer = setTimeout(build, 60);
     });
@@ -413,7 +426,9 @@ function scheduleSnapshots() {
     shown = v;
     sheet.replaceChildren();
     if (!v) { peek.style.display = 'none'; return; }
-    const copy = snaps[v] || (snaps[v] = snapshot(v));
+    // Never drawn here: drawing mid-drag replaces the element under your finger and the browser stops sending the touch.
+    const copy = snaps[v];
+    if (!copy) { peek.style.display = 'none'; return; } // not ready yet: the tab slides in blank, then draws
     const r = pane.getBoundingClientRect();
     // The preview starts where the content starts (below the header, or at the top once scrolled past it).
     peek.style.top = `${Math.max(0, r.top)}px`;
@@ -434,6 +449,7 @@ function scheduleSnapshots() {
 
   pane.addEventListener('animationend', () => pane.removeAttribute('data-enter'));
   pane.addEventListener('touchstart', e => {
+    touching = true;
     const t = e.touches[0];
     sw = swipeBusy || e.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24
       || e.target.closest('.chips, input, select, textarea') ? null
@@ -457,6 +473,7 @@ function scheduleSnapshots() {
   }, { passive: true });
 
   const finish = () => {
+    touching = false;
     const s = sw;
     sw = null;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -483,7 +500,7 @@ function scheduleSnapshots() {
         move(pane, 0); // the real tab, drawn at the top, takes the snapshot's place
         requestAnimationFrame(() => { hidePeek(); cleanup(); swipeBusy = false; });
       };
-      location.hash = next;
+      location.replace(`#${next}`); // tabs replace each other in history: Back leaves the app
     }, ms);
   };
   pane.addEventListener('touchend', finish, { passive: true });

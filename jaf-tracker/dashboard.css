@@ -185,6 +185,8 @@ button.small { font-size: 12px; padding: 5px 10px; }
 .job .row { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
 .job .company { font-weight: 700; font-size: 15px; }
 .job .role { color: var(--muted); font-size: 13px; }
+.jdlink { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.jdlink:hover { color: var(--accent); }
 .job .ctc { font-size: 18px; font-weight: 700; white-space: nowrap; text-align: right; }
 .job .ctc small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .job dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 12px 0 10px; }
@@ -281,6 +283,7 @@ body[data-view="all"] .feed, body[data-view="all"] .sechead { max-width: 860px; 
 
 .cardfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
 .cardfoot .more { margin-top: 0; }
+.feedmore { display: block; width: 100%; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .golink {
   font-size: 12px;
   font-weight: 600;

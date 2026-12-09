@@ -9,6 +9,8 @@
                                             from the tracker's data; voice notes are transcribed here (jaf_transcribe.py)
   jaf_whatsapp.py pair <spare number>   links the spare number: prints a pairing code to type on the spare phone
                                         (stop the service first: systemctl --user stop jaf-whatsapp)
+  jaf_whatsapp.py add-number            asks for one more number that gets every notification (it can't send
+  jaf_whatsapp.py remove-number         commands or questions); remove-number takes one off again
 
 Runs with ~/jaf-sync/wa-venv/bin/python (neonize, a Python wrapper of the whatsmeow library).
 Incoming messages are never stored: a command is read, answered and forgotten.
@@ -68,6 +70,28 @@ def digits(number):
 
 def main_number():
     return digits((J.load(J.CONFIG, {}).get("whatsapp") or {}).get("to"))
+
+
+def extra_numbers():
+    """Other numbers that get every notification (config.json → whatsapp.also), never your main one."""
+    main = main_number()
+    return [d for d in map(digits, (J.load(J.CONFIG, {}).get("whatsapp") or {}).get("also") or []) if d and d != main]
+
+
+def edit_numbers(add):
+    """Typed in on the server, so the number never shows up in a terminal log or a chat."""
+    number = digits(input(f"Number to {'add' if add else 'remove'} (e.g. +91 98765 43210): "))
+    if len(number) == 10:  # no country code typed: an Indian mobile number
+        number = "91" + number
+    if not 10 <= len(number) <= 15:
+        raise SystemExit("that doesn't look like a phone number with its country code")
+    cfg = J.load(J.CONFIG, {})
+    wa = cfg.setdefault("whatsapp", {})
+    also = [d for d in map(digits, wa.get("also") or []) if d != number]
+    wa["also"] = also + [number] if add else also
+    J.save(J.CONFIG, cfg, private=True)
+    print(f"{'Added' if add else 'Removed'}: …{number[-4:]}. Extra numbers now: {len(wa['also'])}. "
+          "Restart to apply: systemctl --user restart jaf-whatsapp")
 
 
 def write_status(connected, error=None):
@@ -235,7 +259,7 @@ def serve():
         except Exception:  # noqa: BLE001 - cosmetic only, never block a message
             pass
 
-    def send(jid, texts, quick=False):
+    def send(jid, texts, quick=False, log=True):
         """One message at a time, in order, with "typing…" first. Batches (quick=False) pause a random 2–5 s
         between messages; replies to you (quick=True) only type briefly, so they arrive fast."""
         with send_lock:
@@ -245,7 +269,8 @@ def serve():
                 lo, hi = QUICK_TYPING_SECONDS if quick else TYPING_SECONDS
                 time.sleep(min(hi, max(lo, len(part) / TYPING_CHARS_PER_SECOND)) + random.uniform(0, 0.5))
                 client.send_message(jid, part)
-                J.log_sent("whatsapp", part)
+                if log:  # sent.jsonl is what you got; an extra number's copy would read as a double send
+                    J.log_sent("whatsapp", part)
                 presence(jid, ChatPresence.CHAT_PRESENCE_PAUSED)
                 if n < len(parts) - 1:
                     time.sleep(random.uniform(*(QUICK_GAP_SECONDS if quick else GAP_SECONDS)))
@@ -331,6 +356,7 @@ def serve():
         if not recipient:
             continue
         jid = build_jid(recipient)
+        extras = [build_jid(d) for d in extra_numbers()]
         for f in sorted(OUTBOX.glob("*.json")):  # oldest first
             try:
                 messages = json.loads(f.read_text()).get("messages", [])
@@ -341,6 +367,11 @@ def serve():
             while messages:  # drop each message once WhatsApp has accepted it, so nothing is sent twice
                 try:
                     send(jid, [messages[0]])
+                    for x in extras:  # shortcut: an extra number's failed message is skipped, not retried
+                        try:
+                            send(x, [messages[0]], quick=True, log=False)
+                        except Exception as e:  # noqa: BLE001 - never hold up your own messages
+                            sys.stderr.write(f"WhatsApp send error (extra number): {e}\n")
                     messages = messages[1:]
                     retries = 0
                     if messages:
@@ -386,6 +417,8 @@ if __name__ == "__main__":
             serve()
         elif len(args) == 2 and args[0] == "pair":
             pair(args[1])
+        elif args in (["add-number"], ["remove-number"]):
+            edit_numbers(args[0] == "add-number")
         else:
             raise SystemExit(__doc__)
     except SystemExit as e:

@@ -100,6 +100,13 @@ phone number instead**, and type the code. Then start the service:
 systemctl --user enable --now jaf-whatsapp
 ```
 
+To send every notification to one more number as well (it can't send commands or questions), type it in when asked:
+
+```bash
+~/jaf-sync/wa-venv/bin/python -I ~/jaf-sync/jaf_whatsapp.py add-number   # remove-number takes it off
+systemctl --user restart jaf-whatsapp
+```
+
 It only replies to your main number. Incoming messages are never stored.
 
 ### AI: JAF summaries and answers (Gemini, or Claude)

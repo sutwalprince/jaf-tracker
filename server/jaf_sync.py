@@ -221,7 +221,14 @@ PRODUCT_NAMES = re.compile(r"https?://\S+|\b(?:google|microsoft|ms)\s+(?:forms?|
 
 def match_jobs(post, jobs):
     head = PRODUCT_NAMES.sub(" ", f"{post['title']} {without_links(post['text'])[:300]}")
-    return [j["id"] for j in jobs if any(p.search(head) for p in company_patterns(j["company"]))]
+    found = [j for j in jobs if any(p.search(head) for p in company_patterns(j["company"]))]
+    # "Accenture India | …" is Accenture India's, not also Accenture's; "Accenture Solutions (GN) | …" is neither's.
+    tc = title_company(post["title"])
+    exact = [j for j in found if short_name(j["company"]).lower() == tc.lower()]
+    codes = re.findall(r"\b[A-Z][A-Z&]{1,4}\b", " ".join(re.findall(r"\((.*?)\)", tc)))
+    found = exact or [j for j in found if not codes or any(
+        c in j["company"] or c == "".join(w[0] for w in j["company"].split()).upper() for c in codes)]
+    return [j["id"] for j in found]
 
 
 def relevant_posts(posts, jobs):
@@ -422,6 +429,15 @@ def my_part(text, mine):
     return ""
 
 
+def other_codes_only(text, mine):
+    """A post that names job codes, none of them yours (Wipro "Job Code 4" registration when you signed Job Code 2).
+    Posts number jobs their own way at times (portal code 4 is the post's "Job Code 1"), so your job's title counts too."""
+    named = set(re.findall(r"job\s*code\s*(\d+)", text, re.I))
+    codes = {str(j.get("code")) for j in mine}
+    low = text.lower()
+    return bool(named and codes and not named & codes and not any(j.get("title") and j["title"].lower() in low for j in mine))
+
+
 def post_jobs(p, jobs):
     """Your signed JAFs a post is about."""
     return [jobs[str(i)] for i in p.get("jobIds") or [] if str(i) in jobs]
@@ -437,6 +453,8 @@ def label_value(label, text, between=25):
 def extract_event(post, company, mine=()):
     """The test / PPT / interview a post announces: the rules' reading, corrected or filled in by the AI's
     quote-checked one when there is one (post["ai"], see with_ai)."""
+    if other_codes_only(without_links(post["text"]), mine):
+        return None
     kind = next((k for k in KINDS if k[0].search(post["title"])), None)
     return with_ai(rules_event(post, company, mine, kind) if kind else None, post, company)
 
@@ -463,6 +481,8 @@ def rules_event(post, company, mine, kind):
             or find_time(about) or find_time(due) or find_time(rest) or find_time(text))
     if not date or not time:
         return None
+    if date[2] < year:  # "27th November, 2025" in a 2026 post is a typo: an announcement is never for last year
+        date = (*date[:2], year)
     try:
         at = datetime(date[2], date[1] + 1, date[0], time[0], time[1], tzinfo=IST)
     except ValueError:
@@ -549,6 +569,8 @@ def action_of(post, mine=()):
     """{"what": the sentence, "at": deadline or None} when a post asks you to do something: fill a form, register
     on a company portal, choose a track… Skips forms only for people with a problem, and other job codes."""
     text = without_links(post["text"])
+    if other_codes_only(text, mine):
+        return None
     codes = {str(j.get("code")) for j in mine}
     hits = []
     for line in re.split(r"(?<=[.!])\s+|\n", text):
@@ -816,8 +838,10 @@ def check_lists(state, posts, jobs, fresh_ids=(), notify=True):
     lists = {k: v for k, v in (state.get("lists") or {}).items()
              if now().timestamp() - v.get("checkedAt", 0) < 30 * 86400}
     cutoff = now() - timedelta(days=LIST_DAYS)
-    msgs, hide = [], set()
-    for p in relevant_posts(posts, active_jobs(jobs)):
+    msgs, hide, back = [], set(), set()
+    # A company with a list naming you stays: a later extended list or another job code's list leaves you out.
+    on = {c for v in lists.values() if v.get("inList") for c in v.get("companies", [])}
+    for p in relevant_posts(posts, jobs.values()):  # hidden ones too: a list naming you shows them again
         posted = parse_iso(p.get("date") or "")
         if not p["jobIds"] or not (LIST_TITLE.search(p["title"]) or LIST_LINK.search(p["text"])) or not posted or posted < cutoff:
             continue
@@ -841,9 +865,12 @@ def check_lists(state, posts, jobs, fresh_ids=(), notify=True):
         recent = notify and posted > now() - timedelta(days=LIST_NOTIFY_DAYS)
         short = " / ".join(short_name(n) for n in names)
         what = "|".join(p["title"].split("|")[1:]).strip() or p["title"]  # "Test Shortlist"
-        if rec.get("inList") is True and not p.get("mentionsMe") and recent and p["id"] not in fresh_ids:
-            msgs.append(f"🎉 You're on the *{short}* {what}!\n{p['link']}")
-        elif rec.get("inList") is False:
+        if rec.get("inList") is True:
+            on.update(names)
+            back.update(set(names) & hidden_companies())
+            if not p.get("mentionsMe") and recent and p["id"] not in fresh_ids:
+                msgs.append(f"🎉 You're on the *{short}* {what}!\n{p['link']}")
+        elif rec.get("inList") is False and not set(names) & on and not set(names) <= hidden_companies():
             hide.update(names)
             rec["hid"] = names
             if recent:
@@ -857,8 +884,10 @@ def check_lists(state, posts, jobs, fresh_ids=(), notify=True):
             p["mentionsMe"] = True
             sheet = "seating sheet" if seat_links(p) and not LIST_TITLE.search(p["title"]) else "list"
             p["mentionWhy"] = p.get("mentionWhy") or f"your roll number is in the {sheet} linked in this post"
-    if hide:
-        save(HIDDEN, sorted(hidden_companies() | hide), private=True)
+    if back:
+        msgs.append(f"↩️ A list names you, so I'm showing *{' / '.join(sorted(map(short_name, back)))}* again.")
+    if hide or back:
+        save(HIDDEN, sorted((hidden_companies() | hide) - back), private=True)
     if msgs:
         send_digest("\n\n".join(msgs), msgs, state=state)
 
@@ -869,7 +898,9 @@ def extract_events(posts, jobs):
         e = extract_event(p, company_of(p, jobs), post_jobs(p, jobs))
         if e and (e["company"], e["kind"]) not in seen:
             seen[(e["company"], e["kind"])] = e
-    return sorted([*seen.values(), *action_events(posts, jobs)], key=lambda e: e["at"])
+    actions = action_events(posts, jobs)
+    twins = {(a["id"], a["at"]) for a in actions}  # a registration post read as both: keep the action, it says what to do
+    return sorted([e for e in seen.values() if (e["id"], e["at"]) not in twins] + actions, key=lambda e: e["at"])
 
 
 def describe_post(p, jobs, seat=None):
@@ -1588,14 +1619,16 @@ def set_hidden(query, hide):
     matches = [n for n in names if q and (q in n.lower() or q in short_name(n).lower())]
     if not q or not matches:
         return "Which company? Your companies: " + ", ".join(short_name(n) for n in names)
-    if len(matches) > 1 and not any(short_name(m).lower() == q for m in matches):
-        return "More than one match: " + ", ".join(short_name(m) for m in matches) + ". Be more specific."
+    shorts = sorted({short_name(m) for m in matches})  # a JAF and a PPT can spell one company differently
+    if len(shorts) > 1 and not any(s.lower() == q for s in shorts):
+        return "More than one match: " + ", ".join(shorts) + ". Be more specific."
     name = next((m for m in matches if short_name(m).lower() == q), matches[0])
+    same = {m for m in matches if short_name(m) == short_name(name)}
     hidden = hidden_companies()
     if hide:
         hidden.add(name)
     else:
-        hidden.discard(name)
+        hidden -= same
     save(HIDDEN, sorted(hidden), private=True)
     return (f"🙈 Hidden *{short_name(name)}*: no more updates or reminders for it (posts naming you still come through)."
             if hide else f"👀 *{short_name(name)}* is visible again.")
@@ -1744,10 +1777,12 @@ def main():
             flush_outbox(state)
             morning_plan(state)
             evening_plan(state)
+            ok = not state.get("error") and (state.get("auth") or {}).get("ok", False)
+            # The portal times out now and then; only a failure lasting 3 runs (~8 min) is worth an alert.
+            state["failRuns"] = 0 if ok else state.get("failRuns", 0) + 1
             save(STATE, state)
             write_web(state)
-            ping_health(not state.get("error") and (state.get("auth") or {}).get("ok", False),
-                        f"auth={state.get('auth')} error={state.get('error')}")
+            ping_health(state["failRuns"] < 3, f"auth={state.get('auth')} error={state.get('error')}")
             print(f"synced: auth={state.get('auth')} jobs={len(state.get('jobs') or {})} "
                   f"open={len(state.get('openJobs') or [])} posts={len(state.get('posts') or [])} "
                   f"blogError={state.get('blogError')} error={state.get('error')}")

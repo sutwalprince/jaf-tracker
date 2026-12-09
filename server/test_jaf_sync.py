@@ -40,12 +40,42 @@ def test_product_names_arent_companies():
     assert J.match_jobs(p, jobs) == [4], J.match_jobs(p, jobs)
 
 
+def test_one_company_two_jafs_and_divisions():
+    # Accenture: you signed "Accenture India" and "Accenture"; "Accenture Solutions (GN)" lists hid Accenture India.
+    jobs = [{"id": 10, "company": "Accenture India"}, {"id": 11, "company": "Accenture"},
+            {"id": 12, "company": "Engineers India Limited"}]
+    m = lambda title: J.match_jobs(post(9, title, "Following students are shortlisted."), jobs)  # noqa: E731
+    assert m("Accenture India | Interview Shortlist") == [10]
+    assert m("Accenture | Interview Shortlist") == [11]
+    assert m("Accenture Solutions Private Limited(GN) | Interview Shortlist") == []
+    assert m("ACCENTURE SOLUTIONS PRIVATE LIMITED (GN and I&E) | JAF Open") == []
+    assert m("Engineers India Limited (EIL) | Test") == [12]
+    assert m("Reminder | Accenture | PPT") == [11]
+
+
 def test_two_job_codes_two_times():
     # NVIDIA: one post, Job Code 2 at 10 am and Job Code 3 (yours) at 11:30 am.
     p = rel(post(2, "NVIDIA | Test Schedule", "Date: 25th Nov 2026\n\nJob Code 2: ASIC Engineer\nTest Time: 10:00 AM\n"
                  "Venue: LH 101\n\nJob Code 3: System Software Engineer\nTest Time: 11:30 AM\nVenue: LH 302"))
     e = J.extract_event(p, "NVIDIA", J.post_jobs(p, JOBS))
     assert e["at"] == "2026-11-25T06:00:00.000Z" and e["venue"] == "LH 302", e
+
+
+def test_registration_for_another_job_code():
+    # Wipro: you signed Job Code 2; the registration post names only Job Code 4, the action sentence names none.
+    text = ("All students who have applied for Acme Corp (Job Code 4: Project Engineer) are required to complete "
+            "the mandatory registration through the link below.\n\nRegistration Deadline: 23rd November 2026, 11:59 PM\n\n"
+            "Students are required to complete the mandatory registration to be considered for the recruitment process.")
+    p = rel(post(40, "Acme Corp | Mandatory Registration", text))
+    assert J.action_of(p, J.post_jobs(p, JOBS)) is None
+    assert J.extract_events([p], JOBS) == [], J.extract_events([p], JOBS)
+    # The same post for your own code: one event, not a "Registration" and a "Form / registration due" twin.
+    p = rel(post(41, "Acme Corp | Mandatory Registration", text.replace("Job Code 4", "Job Code 1")))
+    events = J.extract_events([p], JOBS)
+    assert len(events) == 1 and events[0]["at"] == "2026-11-23T18:29:00.000Z", events
+    # Stenoa: the post numbers jobs its own way ("Job Code 7: Analyst"); the portal calls your Analyst job code 1.
+    p = rel(post(42, "Acme Corp | Test Update", "Job Code 7: Analyst\nTest Time: 3:00 PM, 23rd November 2026"))
+    assert [e["at"] for e in J.extract_events([p], JOBS)] == ["2026-11-23T09:30:00.000Z"], J.extract_events([p], JOBS)
 
 
 def test_shortlist_only_as_a_link():
@@ -57,6 +87,39 @@ def test_shortlist_only_as_a_link():
     J.check_lists(state, [p], JOBS, notify=False)
     assert state["lists"]["3"]["inList"] is False and "Celonis" in J.hidden_companies(), state["lists"]
     J.HIDDEN.unlink()
+
+
+def test_other_list_doesnt_hide_a_company_that_named_you():
+    # Easebuzz: you're on the Interview Shortlist; a later Extended Shortlist without you hid the company.
+    # Bajaj: another job code's list without you, then a list naming you: show the company again.
+    rolls = "\n".join(f"99X{n:04d}" for n in range(10))
+    state = {"me": ME}
+    J.check_lists(state, [post(30, "Acme | Interview Shortlist", f"Job Code 1\n{rolls}\n99X9999")], JOBS, notify=False)
+    J.check_lists(state, [post(31, "Acme | Extended Interview Shortlist", rolls)], JOBS, notify=False)
+    assert "Acme Corp" not in J.hidden_companies() and state["lists"]["31"]["inList"] is False, state["lists"]
+    J.check_lists(state, [post(32, "Celonis | Interview Shortlist", rolls)], JOBS, notify=False)
+    assert "Celonis" in J.hidden_companies()
+    J.check_lists(state, [post(33, "Celonis | Interview Shortlist", f"Job Code 2\n{rolls}\n99X9999")], JOBS, notify=False)
+    assert "Celonis" not in J.hidden_companies()
+    J.HIDDEN.unlink()
+
+
+def test_unhide_company_spelled_two_ways():
+    # Bajaj: the JAF and a PPT spelled the company differently, so `unhide bajaj` said "more than one match".
+    state = {"jobs": {"1": {"id": 1, "company": "Bajaj Auto Ltd"}},
+             "events": [{"company": "Bajaj Auto Limited", "kind": "PPT"}]}
+    J.load, load = (lambda path, default: state if path == J.STATE else load(path, default)), J.load
+    J.save(J.HIDDEN, ["Bajaj Auto Ltd"], private=True)
+    assert "visible again" in J.set_hidden("bajaj", False) and not J.hidden_companies()
+    J.load = load
+    J.HIDDEN.unlink()
+
+
+def test_wrong_year_in_post():
+    # Walmart: "Date: 27th November, 2025" in a post from Nov 2026 put the test a year in the past.
+    p = post(34, "Acme | Test Update", "Date: 27th November, 2025\nTime: 12:30 PM – 2:00 PM\nVenue: LA201",
+             date="2026-11-27T11:37:10+05:30")
+    assert J.extract_event(p, "Acme", [])["at"] == "2026-11-27T07:00:00.000Z"
 
 
 def test_edited_post_is_reported():

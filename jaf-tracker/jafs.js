@@ -1,4 +1,4 @@
-import { ORIGIN, money, fmtDate, until, esc, roundsHtml, stat } from './common.js';
+import { ORIGIN, money, fmtDate, until, esc, roundsHtml, stat, jobTitleLink } from './common.js';
 
 const $ = id => document.getElementById(id);
 const DAY = 86400000;
@@ -60,7 +60,7 @@ function card(j, prog) {
   ].join('');
   return `<article class="job">
     <div class="row">
-      <div><div class="company">${esc(j.company)}</div><div class="role">${esc(j.title)} · Job code ${esc(j.code)}</div></div>
+      <div><div class="company">${esc(j.company)}</div><div class="role">${jobTitleLink(j)} · Job code ${esc(j.code)}</div></div>
       <div class="ctc">${esc(money(j.ctc, j.currency))}<small>${j.forMyProgram ? `${esc(prog)} CTC` : 'CTC (not listed for your program)'}${
         j.gross != null && j.gross !== j.ctc ? ` · ${esc(money(j.gross, j.currency))} gross` : ''}</small></div>
     </div>
