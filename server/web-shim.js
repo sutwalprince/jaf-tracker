@@ -185,7 +185,9 @@
     events.onopen = () => { if (offline) refresh(); }; // the server is reachable again
   };
   listen();
-  syncNow(true); // opening the site: sync if the last sync is over 5 minutes old
+  // Reloading the page (or pull-to-refresh) is a "Sync now"; just opening it syncs only if the last sync is over 5 min old.
+  // Offline, the sync fails quietly and the data saved on this device stays on screen.
+  syncNow(performance.getEntriesByType('navigation')[0]?.type !== 'reload');
   setInterval(refresh, 120000); // fallback, in case the push stream is down
   // While offline, keep checking for the server: Tailscale coming back doesn't fire any browser event.
   setInterval(() => { if (offline && !document.hidden) { listen(); refresh(); } }, TIMEOUT + 5000);
