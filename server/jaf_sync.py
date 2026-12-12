@@ -206,11 +206,16 @@ _patterns = {}
 def company_patterns(name):
     if name not in _patterns:
         words = re.sub(r"[.,]", " ", re.sub(r"\[.*?\]|\(.*?\)", " ", name)).lower().split()
+        if len(words) > 1 and words[0] == "the":
+            words.pop(0)
         while len(words) > 1 and words[-1] in LEGAL:
             words.pop()
         phrases = {" ".join(words)}
         if words and len(words[0]) >= 5 and words[0] not in GENERIC:
             phrases.add(words[0])
+        # Titles often shorten "NIVA BUPA Health Insurance" to "Niva Bupa".
+        if len(words) > 2 and all(len(w) >= 3 and w not in GENERIC and w not in {"and", "for"} for w in words[:2]):
+            phrases.add(" ".join(words[:2]))
         _patterns[name] = [re.compile(r"\b" + r"\s+".join(map(re.escape, p.split())) + r"\b", re.I) for p in phrases]
     return _patterns[name]
 

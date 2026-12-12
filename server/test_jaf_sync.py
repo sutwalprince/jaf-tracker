@@ -53,6 +53,17 @@ def test_one_company_two_jafs_and_divisions():
     assert m("Reminder | Accenture | PPT") == [11]
 
 
+def test_short_title_names():
+    # "The Walt Disney Company India" / "NIVA BUPA Health Insurance": posts titled "Walt Disney | …", "Niva Bupa | …" were missed.
+    jobs = [{"id": 13, "company": "The Walt Disney Company India"}, {"id": 14, "company": "NIVA BUPA Health Insurance"},
+            {"id": 15, "company": "Bank Of America"}]
+    m = lambda title: J.match_jobs(post(9, title, "Following students are shortlisted."), jobs)  # noqa: E731
+    assert m("Walt Disney | Interview Shortlist") == [13]
+    assert m("Niva Bupa | Test Announcement") == [14]
+    assert m("Axis Bank | Interview Shortlist") == []
+    assert m("Bank of Baroda | JAF Open") == []
+
+
 def test_two_job_codes_two_times():
     # NVIDIA: one post, Job Code 2 at 10 am and Job Code 3 (yours) at 11:30 am.
     p = rel(post(2, "NVIDIA | Test Schedule", "Date: 25th Nov 2026\n\nJob Code 2: ASIC Engineer\nTest Time: 10:00 AM\n"

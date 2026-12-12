@@ -16,9 +16,12 @@ const patternCache = new Map();
 export function companyPatterns(name) {
   if (patternCache.has(name)) return patternCache.get(name);
   const words = name.replace(/\[.*?\]|\(.*?\)/g, ' ').replace(/[.,]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length > 1 && words[0] === 'the') words.shift();
   while (words.length > 1 && LEGAL.has(words.at(-1))) words.pop();
   const phrases = new Set([words.join(' ')]);
   if (words[0]?.length >= 5 && !GENERIC.has(words[0])) phrases.add(words[0]);
+  // Titles often shorten "NIVA BUPA Health Insurance" to "Niva Bupa" (same rule as the server).
+  if (words.length > 2 && words.slice(0, 2).every(w => w.length >= 3 && !GENERIC.has(w) && w !== 'and' && w !== 'for')) phrases.add(words.slice(0, 2).join(' '));
   const res = [...phrases].map(p => new RegExp(`\\b${escapeRe(p).replace(/ /g, '\\s+')}\\b`, 'i'));
   patternCache.set(name, res);
   return res;
