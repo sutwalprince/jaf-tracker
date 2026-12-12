@@ -72,6 +72,9 @@ RP_ID = os.environ.get("JAF_RP_ID") or SITE.get("domain") or "jaf.example.com"
 ORIGIN = os.environ.get("JAF_ORIGIN") or f"https://{RP_ID}"
 SITE_USER = str(SITE.get("user") or "me")
 PARENT_ORIGIN = str(SITE.get("parentOrigin") or "")
+# proxyUserHeader: set it only when a login proxy in front of Nginx (such as Authentik) checks every request and
+# Nginx always overwrites this header. The public site then trusts it, and its own passkey login is off.
+PROXY_USER_HEADER = str(SITE.get("proxyUserHeader") or "")
 CHALLENGE_SECONDS = 5 * 60
 MAX_CHALLENGES = 500
 MAX_DEVICES_PER_PASSKEY = 10
@@ -384,6 +387,8 @@ class Site(BaseHTTPRequestHandler):
     def logged_in(self):
         if self.on_tailscale():
             return True
+        if PROXY_USER_HEADER:
+            return bool(self.headers.get(PROXY_USER_HEADER))
         for part in self.headers.get("Cookie", "").split(";"):
             name, _, value = part.strip().partition("=")
             if name == COOKIE:
@@ -456,7 +461,7 @@ class Site(BaseHTTPRequestHandler):
 
     def handle_passkey(self, route):
         # Set only by Nginx. A password must never travel unencrypted, even before HTTPS is switched on.
-        if self.on_tailscale() or self.headers.get("X-Forwarded-Proto") == "http":
+        if self.on_tailscale() or PROXY_USER_HEADER or self.headers.get("X-Forwarded-Proto") == "http":
             self.send_error(404)
             return
         length = int(self.headers.get("Content-Length", 0) or 0)
@@ -496,8 +501,8 @@ class Site(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0].lstrip("/") or "dashboard.html"
-        if path == "login" and self.on_tailscale():
-            self.redirect("/")  # no password here, so there's nothing to log in to
+        if path == "login" and (self.on_tailscale() or PROXY_USER_HEADER):
+            self.redirect("/")  # no password here (or the proxy did the login), so there's nothing to log in to
             return
         if path == "login":
             self.send_page(login_page())

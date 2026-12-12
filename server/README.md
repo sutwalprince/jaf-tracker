@@ -273,7 +273,9 @@ alone:** anyone can reach the login page, so only the password protects your dat
 
 First put your settings in `~/jaf-sync/site.json` (not in git): `{"domain": "jaf.example.com", "user": "me"}`
 (`user` is the name passkeys are saved under; an optional `parentOrigin` is a page of yours that keeps the login
-fresh in a hidden frame). `enable-public-site.sh` puts Nginx in front of `web.py`. It blocks `/api/session` publicly, so your portal
+fresh in a hidden frame). If a login proxy such as Authentik checks every request in front of Nginx, add
+`"proxyUserHeader": "X-authentik-username"`: the site then trusts that header and turns its own passkey login off.
+Only do this when Nginx always overwrites the header, so a visitor can't send it themselves. `enable-public-site.sh` puts Nginx in front of `web.py`. It blocks `/api/session` publicly, so your portal
 login is still sent over Tailscale only. Then allow TCP 80 and 443 in Oracle's security list, point the DNS
 name at the server, and run `sudo certbot --nginx -d jaf.example.com`.
 
