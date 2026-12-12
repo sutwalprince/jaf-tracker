@@ -15,14 +15,21 @@ const patternCache = new Map();
 // "QuantBox Research Pvt Ltd [QB TRADING LLP]" -> /quantbox research/, /quantbox/
 export function companyPatterns(name) {
   if (patternCache.has(name)) return patternCache.get(name);
-  const words = name.replace(/\[.*?\]|\(.*?\)/g, ' ').replace(/[.,]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length > 1 && words[0] === 'the') words.shift();
+  const cased = name.replace(/\[.*?\]|\(.*?\)/g, ' ').replace(/[.,]/g, ' ').split(/\s+/).filter(Boolean);
+  if (cased.length > 1 && cased[0].toLowerCase() === 'the') cased.shift();
+  const words = cased.map(w => w.toLowerCase());
   while (words.length > 1 && LEGAL.has(words.at(-1))) words.pop();
   const phrases = new Set([words.join(' ')]);
   if (words[0]?.length >= 5 && !GENERIC.has(words[0])) phrases.add(words[0]);
   // Titles often shorten "NIVA BUPA Health Insurance" to "Niva Bupa" (same rule as the server).
   if (words.length > 2 && words.slice(0, 2).every(w => w.length >= 3 && !GENERIC.has(w) && w !== 'and' && w !== 'for')) phrases.add(words.slice(0, 2).join(' '));
-  const res = [...phrases].map(p => new RegExp(`\\b${escapeRe(p).replace(/ /g, '\\s+')}\\b`, 'i'));
+  // Initials may be spaced or dotted: "DE Shaw" is also "D E Shaw" / "D.E. Shaw".
+  const word = w => w.length <= 3 && /^\p{L}+$/u.test(w) ? [...w].map(escapeRe).join('[\\s.]*') : escapeRe(w);
+  const res = [...phrases].map(p => new RegExp(`\\b${p.split(' ').map(word).join('[\\s.]+')}\\b`, 'i'));
+  // "KLA Tencor" posts say just "KLA": a leading acronym alone, matched case-sensitively.
+  if (cased[0]?.length >= 3 && /^\p{L}+$/u.test(cased[0]) && cased[0] === cased[0].toUpperCase() && !GENERIC.has(words[0])) {
+    res.push(new RegExp(`\\b${escapeRe(cased[0])}\\b`));
+  }
   patternCache.set(name, res);
   return res;
 }

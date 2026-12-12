@@ -205,9 +205,10 @@ _patterns = {}
 
 def company_patterns(name):
     if name not in _patterns:
-        words = re.sub(r"[.,]", " ", re.sub(r"\[.*?\]|\(.*?\)", " ", name)).lower().split()
-        if len(words) > 1 and words[0] == "the":
-            words.pop(0)
+        cased = re.sub(r"[.,]", " ", re.sub(r"\[.*?\]|\(.*?\)", " ", name)).split()
+        if len(cased) > 1 and cased[0].lower() == "the":
+            cased.pop(0)
+        words = [w.lower() for w in cased]
         while len(words) > 1 and words[-1] in LEGAL:
             words.pop()
         phrases = {" ".join(words)}
@@ -216,7 +217,12 @@ def company_patterns(name):
         # Titles often shorten "NIVA BUPA Health Insurance" to "Niva Bupa".
         if len(words) > 2 and all(len(w) >= 3 and w not in GENERIC and w not in {"and", "for"} for w in words[:2]):
             phrases.add(" ".join(words[:2]))
-        _patterns[name] = [re.compile(r"\b" + r"\s+".join(map(re.escape, p.split())) + r"\b", re.I) for p in phrases]
+        # Initials may be spaced or dotted: "DE Shaw" is also "D E Shaw" / "D.E. Shaw".
+        word = lambda w: r"[\s.]*".join(map(re.escape, w)) if len(w) <= 3 and w.isalpha() else re.escape(w)  # noqa: E731
+        _patterns[name] = [re.compile(r"\b" + r"[\s.]+".join(map(word, p.split())) + r"\b", re.I) for p in phrases]
+        # "KLA Tencor" posts say just "KLA": a leading acronym alone, matched case-sensitively.
+        if cased and len(cased[0]) >= 3 and cased[0].isalpha() and cased[0].isupper() and words[0] not in GENERIC:
+            _patterns[name].append(re.compile(r"\b" + re.escape(cased[0]) + r"\b"))
     return _patterns[name]
 
 

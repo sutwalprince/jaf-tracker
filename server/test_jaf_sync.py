@@ -62,6 +62,14 @@ def test_short_title_names():
     assert m("Niva Bupa | Test Announcement") == [14]
     assert m("Axis Bank | Interview Shortlist") == []
     assert m("Bank of Baroda | JAF Open") == []
+    # "KLA Tencor" became "KLA | Interview Shortlist"; "DE Shaw India" is written "D E Shaw" or "D.E. Shaw".
+    jobs = [{"id": 16, "company": "KLA Tencor"}, {"id": 17, "company": "DE Shaw India Pvt. Ltd."}]
+    m = lambda title: J.match_jobs(post(9, title, "Following students are shortlisted."), jobs)  # noqa: E731
+    assert m("KLA | Interview Shortlist") == [16]
+    assert m("D E Shaw Pvt Ltd | Interview Shortlist") == [17]
+    assert m("D.E. Shaw | JAF Update") == [17]
+    assert m("Klaus Group | JAF Open") == []
+    assert m("Ode Shaw | JAF Open") == []
 
 
 def test_two_job_codes_two_times():
