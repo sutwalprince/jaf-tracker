@@ -12,7 +12,7 @@ extension on your laptop (see web.py /api/session). No password is ever stored.
 
 Quiet hours (config.json → quiet, default 00:00–07:00 IST) hold messages until morning, except reminders
 for things due before then. A morning plan goes out daily (config.json → morning, default 8 am), and tonight's remaining deadlines at
-config.json → evening (default 8 pm).
+config.json → evening (default 8 pm). "reminders": false turns off reminders and both plans.
 If config.json has "healthcheck" (a healthchecks.io ping URL), every run pings it.
 
 New JAFs you can sign get an AI summary on WhatsApp (Gemini or Claude, see jaf_ai.py) within a hard monthly budget.
@@ -1784,10 +1784,13 @@ def main():
             except Exception as e:  # noqa: BLE001 - record and keep the timer running
                 state = load(STATE, {})
                 state["error"] = f"Last sync failed: {e}"
-            check_reminders(state)
+            scheduled = load(CONFIG, {}).get("reminders", True)  # false: only blog/JAF updates, no reminders or 8 am/8 pm plans
+            if scheduled:
+                check_reminders(state)
             flush_outbox(state)
-            morning_plan(state)
-            evening_plan(state)
+            if scheduled:
+                morning_plan(state)
+                evening_plan(state)
             ok = not state.get("error") and (state.get("auth") or {}).get("ok", False)
             # The portal times out now and then; only a failure lasting 3 runs (~8 min) is worth an alert.
             state["failRuns"] = 0 if ok else state.get("failRuns", 0) + 1
