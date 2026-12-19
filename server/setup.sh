@@ -98,6 +98,7 @@ Description=JAF Tracker website (localhost only; published privately with Tailsc
 [Service]
 ExecStart=/usr/bin/python3 -I %h/jaf-web/web.py
 Restart=always
+MemoryMax=256M
 
 [Install]
 WantedBy=default.target
