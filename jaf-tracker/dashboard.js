@@ -41,32 +41,36 @@ async function load() {
   if (!formFilled) {
     const srv = state.serverSync || {};
     $('srvUrl').value = srv.url || '';
-    $('srvKey').value = srv.key || '';
+    // The saved key is never put back into the page: type a new one only to change it.
+    $('srvKey').placeholder = srv.key ? 'Saved (hidden). Type a new key to replace it' : '';
     $('srvOn').checked = !!srv.enabled;
     formFilled = true;
   }
   render();
 }
 
-// Secrets stay masked unless you click Show; they hide again when you leave the page.
-document.querySelectorAll('[data-reveal]').forEach(btn => btn.addEventListener('click', () => {
-  const input = $(btn.dataset.reveal);
-  const show = input.type === 'password';
-  input.type = show ? 'text' : 'password';
-  btn.textContent = show ? 'Hide' : 'Show';
-}));
-
-const srvSettings = () => ({ url: $('srvUrl').value.trim(), key: $('srvKey').value.trim(), enabled: $('srvOn').checked });
+// A blank key field keeps the saved key.
+const srvSettings = () => ({ url: $('srvUrl').value.trim(), key: $('srvKey').value.trim() || state.serverSync?.key || '',
+  enabled: $('srvOn').checked });
+const keySaved = () => {
+  $('srvKey').value = '';
+  $('srvKey').placeholder = 'Saved (hidden). Type a new key to replace it';
+};
 
 $('srvSave').addEventListener('click', async () => {
-  await chrome.storage.local.set({ serverSync: srvSettings() });
+  const srv = srvSettings();
+  await chrome.storage.local.set({ serverSync: srv });
+  state.serverSync = srv;
+  if (srv.key) keySaved();
   $('srvMsg').textContent = 'Saved.';
 });
 
 $('srvSend').addEventListener('click', async () => {
   const srv = srvSettings();
   if (!srv.url || !srv.key) { $('srvMsg').textContent = 'Enter the server address and key first.'; return; }
-  await chrome.storage.local.set({ serverSync: { ...srv, enabled: true } });
+  state.serverSync = { ...srv, enabled: true };
+  await chrome.storage.local.set({ serverSync: state.serverSync });
+  keySaved();
   $('srvOn').checked = true;
   $('srvMsg').textContent = 'Sending…';
   const r = await chrome.runtime.sendMessage({ type: 'push-session' });

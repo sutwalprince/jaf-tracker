@@ -8,6 +8,9 @@ const EDIT_DAYS = 2; // shortcut: edits to older posts are missed; raise it if t
 const roundsFrom = list => [...(list || [])].sort((x, y) => x.order - y.order)
   .map(p => ({ name: p.name, duration: formatDuration(p.duration) }));
 
+// Only the extension's own pages read storage (the server key, tokens); content scripts can't.
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+
 const SYNC_MINUTES = 15;
 const MAX_PAGES = 40;
 const TEXT_LIMIT = 8000;
